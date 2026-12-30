@@ -8,7 +8,7 @@ const path = require('path');
 const { CHUNK_MAGIC, HEADER_SIZE, formatVaultFilename } = require('./format');
 const { createContainerHeader } = require('./crypto');
 const { compress } = require('./compressor');
-const { encodeChunk } = require('./tokenizer');
+const { encodeChunk, detectLogLevel, LEVEL_NAMES } = require('./tokenizer');
 
 class VaultWriter {
     /**
@@ -76,11 +76,14 @@ class VaultWriter {
      */
     write(record) {
         if (this.closed) return;
+        const msg = record.message || '';
         const rec = {
             timestamp: record.timestamp || Date.now(),
             source: record.source || 'default',
-            level: record.level || 'INFO',
-            message: record.message || ''
+            level: (record.level !== undefined && record.level !== null)
+                ? record.level
+                : (LEVEL_NAMES[detectLogLevel(msg)] || 'INFO'),
+            message: msg
         };
 
         this.buffer.push(rec);

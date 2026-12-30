@@ -1,6 +1,6 @@
 {
   "name": "myco-vault",
-  "version": "1.1.3",
+  "version": "1.2.0",
   "description": "Zero-dependency military-grade encrypted log vault, Brotli compressor, and real-time log manager.",
   "main": "src/index.js",
   "bin": {
@@ -27,10 +27,13 @@
   "scripts": {
     "start": "node bin/myco.js daemon",
     "ui": "node bin/myco.js ui",
+    "init": "node bin/myco.js init",
+    "status": "node bin/myco.js status",
+    "doctor": "node bin/myco.js doctor",
     "test": "node --test test/*.test.js"
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/mychalVidea/myco-vault.git"
+    "url": "https://github.com/mychalVidea/myco.git"
   }
 }

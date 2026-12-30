@@ -14,16 +14,18 @@ const { parseVaultDate, formatVaultFilename } = require('../core/format');
 class ViewerServer {
     /**
      * @param {Object} options
-     * @param {number} [options.port=8088]
+     * @param {number} [options.port=8080]
      * @param {string} [options.host='127.0.0.1']
      * @param {string} options.vaultDir
      * @param {string} [options.defaultSecret]
+     * @param {string[]} [options.corsOrigins]
      */
     constructor(options = {}) {
-        this.port = options.port || 8088;
+        this.port = options.port || 8080;
         this.host = options.host || '127.0.0.1';
         this.vaultDir = path.resolve(options.vaultDir || './vault');
         this.defaultSecret = options.defaultSecret || '';
+        this.corsOrigins = Array.isArray(options.corsOrigins) ? options.corsOrigins : [];
         this.server = null;
         this.publicDir = path.join(__dirname, '../../public');
         this.subscribers = new Set();
@@ -70,8 +72,17 @@ class ViewerServer {
         res.setHeader('X-Content-Type-Options', 'nosniff');
         res.setHeader('X-Frame-Options', 'DENY');
 
-        // CORS for local development
-        res.setHeader('Access-Control-Allow-Origin', '*');
+        // CORS restriction (localhost by default, plus any explicitly configured origins)
+        const reqOrigin = req.headers.origin || '';
+        if (
+            reqOrigin &&
+            (reqOrigin.startsWith('http://localhost:') ||
+                reqOrigin.startsWith('http://127.0.0.1:') ||
+                this.corsOrigins.includes(reqOrigin))
+        ) {
+            res.setHeader('Access-Control-Allow-Origin', reqOrigin);
+            res.setHeader('Access-Control-Allow-Credentials', 'true');
+        }
         res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Vault-Secret');
         res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
 

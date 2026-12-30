@@ -12,70 +12,94 @@ MYCO Vault is a lightweight, ultra-secure, and highly optimized log archiving an
 
 ---
 
-## ✨ Features
+## Features
 
-- 🛡️ **Military-Grade Dual-Layer AEAD Encryption**:
+- **Dual-Layer AEAD Encryption**:
   - Inner Layer: Hardware-accelerated `AES-256-GCM` (AES-NI).
   - Outer Layer: Constant-time `ChaCha20-Poly1305`.
   - Keys derived via `HKDF-SHA512` from your master secret + per-container random 16-byte salt.
-  - Zero ciphertext leak, tamper-evident authentication tags.
-- 🗜️ **COL4 Columnar Binary Format & Brotli**:
+  - Tamper-evident authentication tags and constant-time key verification.
+- **COL4 Columnar Binary Format & Brotli**:
   - Inter-arrival delta timestamp encoding ($\Delta t_i = t_i - t_{i-1}$).
   - Sub-byte bit-packing (5-bit source ID + 3-bit log level in 1 byte).
-  - Dynamic source dictionary per chunk.
-  - LEB128 Varints for lengths and offsets.
-  - Achieves **80% to 99.5% space savings** on structured production logs (COL4 bit-packing + Brotli Q11).
-- ⚡ **Zero External Runtime Dependencies**:
-  - Built 100% on Node.js native primitives (`crypto`, `zlib`, `fs`, `http`, `dgram`, `readline`).
-  - No bloated npm dependency trees or supply-chain attack vectors.
-- 📊 **Embedded Web Viewer UI**:
-  - Real-time Server-Sent Events (SSE) live log tailing.
-  - Client-side secret unlocking (key never leaves memory/browser).
-  - Instant text search, level filtering, container inspection, and one-click `.log` export.
-- 🛠️ **Comprehensive CLI**:
-  - Daemon, Web UI, Ingestion packer, Container unpacker, Multi-container query, Tail, and Keygen.
+  - Dynamic source dictionary per chunk + LEB128 varints.
+  - Achieves **80% to 99.5% space savings** on structured production logs (COL4 + Brotli Q11).
+- **Zero External Runtime Dependencies**:
+  - Built 100% on Node.js native primitives (`crypto`, `zlib`, `fs`, `http`, `dgram`).
+- **Embedded Web Viewer UI**:
+  - Real-time Server-Sent Events (SSE) live log tailing, search, level filtering, container inspection, and `.log` export.
+- **Agent-Ready & Scriptable CLI**:
+  - One-command non-interactive setup (`myco init`), readiness diagnostics (`myco doctor --json`), zero-crypto inspection (`myco status --json`), stdin piping (`myco pack -`), and clean `--json` output across every command.
 
 ---
 
-## 🚀 Quick Start
+## Quick Start
 
-### 1. Installation
-Clone or install the package:
+### 1. Clone
 ```bash
-git clone https://github.com/mychalVidea/myco-vault.git
-cd myco-vault
-```
-
-### 2. Generate a Secret Key
-Generate a cryptographically secure 256-bit encryption key:
-```bash
-node bin/myco.js keygen
-```
-*Output:*
-```text
-Generated High-Entropy 256-bit Encryption Key:
-  0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+git clone https://github.com/mychalVidea/myco.git
+cd myco
 ```
 
-### 3. Create Configuration
-Copy the example configuration:
+### 2. One-Command Setup
 ```bash
-cp myco.config.example.json myco.config.json
+node bin/myco.js init --source ./app.log
 ```
-Edit `myco.config.json` and paste your generated key into `"vaultSecret"`.
+This generates a cryptographically secure 256-bit key, writes `myco.config.json` with restrictive permissions (`0600`), and creates `./vault`.
+
+### 3. Verify Readiness
+```bash
+node bin/myco.js doctor
+```
 
 ### 4. Start Collector & Web UI
 ```bash
 # Start daemon (Collector + Web UI on http://127.0.0.1:8080)
 node bin/myco.js daemon
 
-# Or run just the standalone Web Viewer:
+# Or run just the standalone Web Viewer
 node bin/myco.js ui --port 8080
 ```
 
 ---
 
-## 📊 Real-World Production Benchmarks
+## AI Agent & Automation Guide
+
+MYCO Vault is designed so humans, CI pipelines, and AI coding agents can set it up and operate it reliably without interactive prompts.
+
+### Non-Interactive Setup Flow
+```bash
+# 1. Initialize config + 256-bit secret + vault directory (secret is NOT printed unless --show-secret)
+node bin/myco.js init --source ./server/logs/latest.log --vault ./vault --json
+
+# 2. Verify environment, config, secret, vault writability, and sources (exit 0 = ready, 1 = blocked)
+node bin/myco.js doctor --json
+
+# 3. Inspect encrypted vault footprint & compression ratios (no secret required)
+node bin/myco.js status ./vault --json
+
+# 4. Pack a file or piped stdin directly into the vault
+node bin/myco.js pack ./app.log --source app --json
+echo "[ERROR] database timeout" | node bin/myco.js pack - --source api --out ./vault --json
+
+# 5. Query or tail decrypted records as JSON (-s is always --secret)
+node bin/myco.js query ./vault --level ERROR --query "timeout" --since "2026-09-01T00:00:00Z" --json
+node bin/myco.js tail ./vault --limit 25 --json
+
+# 6. Export decrypted archive back to plain text
+node bin/myco.js unpack ./vault/vault-2026-09-22.myco --out ./restored.log --json
+```
+
+### Automation Contract
+- **`--json` mode**: Emits strictly valid JSON on `stdout` (no ANSI colors, banners, or progress logs). On failure, prints `{ "ok": false, "error": "..." }` and exits with code `1` (or `2` for unknown commands).
+- **Clean `stdout` for `unpack` & `keygen --raw`**: `myco unpack <file.myco>` without `--out` writes only decrypted log lines to `stdout`; `myco keygen --raw` writes only the 64-character hex key.
+- **Secret safety**: `myco init --json` omits `vaultSecret` from output by default so secrets are not leaked into agent logs or CI transcripts (pass `--show-secret` only if you explicitly need it printed).
+- **`.env` auto-loading**: Values in `./.env` are loaded automatically without overriding already-exported shell environment variables. `VAULT_SECRET` overrides placeholder or missing secrets in config files.
+- **No accidental example fallback**: The CLI never auto-loads `myco.config.example.json`.
+
+---
+
+## Real-World Production Benchmarks
 
 MYCO Vault is battle-tested in 24/7 production workloads (Minecraft SMP servers, Discord bots, Nginx proxies, and authentication gateways).
 
@@ -86,11 +110,9 @@ MYCO Vault is battle-tested in 24/7 production workloads (Minecraft SMP servers,
 | **Total Log Volume** | **815.43 MB** | **3.84 MB** | **99.5% Disk Space Saved** |
 | **Overall Compression** | `1.00x` | **`212.4x`** | **212x denser storage** |
 | **Total Indexed Records** | 6,475,883 lines | 6,475,883 lines | 100% zero-loss fidelity |
-| **Security Standard** | Plaintext (Unsafe) | Dual AEAD (`AES` + `ChaCha20`) | Military-grade tamper-proof |
+| **Security Standard** | Plaintext (Unsafe) | Dual AEAD (`AES` + `ChaCha20`) | Tamper-proof |
 
 ### Real Container Examples from Production
-
-Thanks to the **COL4 Columnar Tokenizer** and Brotli Q11 engine, logs are partitioned into typed columnar streams (timestamps, levels, sources, text) before compression:
 
 | Daily Container Archive | Log Records | Raw Size (Est.) | Vault Size on Disk | Ratio | Space Saved |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -100,20 +122,12 @@ Thanks to the **COL4 Columnar Tokenizer** and Brotli Q11 engine, logs are partit
 | `vault-2026-09-20.myco` | **66,597 logs** | ~7.3 MB | **197.8 KB** | **37.16x** | **97% saved** |
 | `vault-2026-09-22.myco` *(Live)* | **21,178 logs** | ~2.7 MB | **633.8 KB** | **4.38x** | **77% saved** |
 
-> **Why is compression so much higher than gzip or zip?**
-> Standard `.tar.gz` or `.zip` treats log files as a single continuous byte stream. MYCO Vault's **COL4 Columnar Tokenizer** breaks records into separate typed columns:
-> 1. **Inter-Arrival Deltas**: Variable integers (LEB128) representing milliseconds between events ($\Delta t_i$).
-> 2. **Sub-Byte Bit-Packing**: 1 byte encodes both a 5-bit source ID and a 3-bit log level.
-> 3. **Dynamic Source Dictionary**: Source names and common recurring substrings are stored once per chunk.
-> 4. **Brotli Q11 Shuffle**: When columnar data is ordered consecutively in memory, Brotli achieves up to **594x** compression ratios.
-
 > [!NOTE]
-> **Production Benchmark vs. General File Compression:**
-> The **99.5% storage reduction (~212x to ~594x)** is a **benchmark on real-world server logs** (4+ months of Minecraft SMP, Discord bot, and proxy logs). Log datasets are uniquely suited for COL4 columnar structuring because they feature highly repetitive thread prefixes, recurring levels (`INFO`/`WARN`), clustered timestamps, and dictionary strings. On arbitrary, unstructured binary or non-log data, compression reflects standard Brotli ratios.
+> The **99.5% storage reduction (~212x to ~594x)** reflects real-world structured server logs (repetitive thread prefixes, recurring levels, clustered timestamps, dictionary strings). On arbitrary unstructured data, compression reflects standard Brotli ratios.
 
 ---
 
-## ⚙️ Configuration Guide
+## Configuration Guide
 
 MYCO Vault looks for configuration in:
 1. File passed via `--config <path>`
@@ -139,9 +153,9 @@ MYCO Vault looks for configuration in:
   },
   "sources": [
     {
-      "id": "minecraft-server",
-      "name": "Minecraft Server Logs",
-      "path": "./server/logs/latest.log",
+      "id": "app-logs",
+      "name": "Application Logs",
+      "path": "./logs/app.log",
       "enabled": true
     },
     {
@@ -149,12 +163,6 @@ MYCO Vault looks for configuration in:
       "name": "PM2 Process Logs",
       "path": "~/.pm2/logs/*.log",
       "enabled": true
-    },
-    {
-      "id": "nginx-access",
-      "name": "Nginx Access Logs",
-      "path": "/var/log/nginx/access.log",
-      "enabled": false
     },
     {
       "id": "syslog-listener",
@@ -177,7 +185,8 @@ MYCO Vault looks for configuration in:
   "ui": {
     "enabled": true,
     "port": 8080,
-    "host": "127.0.0.1"
+    "host": "127.0.0.1",
+    "corsOrigins": []
   }
 }
 ```
@@ -186,121 +195,76 @@ MYCO Vault looks for configuration in:
 
 | Section | Property | Type | Default | Description |
 | :--- | :--- | :--- | :--- | :--- |
-| **Root** | `vaultSecret` | `string` | *(Required)* | Master encryption key or passphrase. Can also be set via `VAULT_SECRET` env. |
+| **Root** | `vaultSecret` | `string` | *(Required)* | Master encryption key or passphrase. Overridden by `VAULT_SECRET` env when missing or placeholder. |
 | | `vaultDir` | `string` | `"./vault"` | Directory where encrypted `.myco` containers are saved. |
-| | `rotation` | `string` | `"daily"` | File rotation interval: `"daily"` (`vault-YYYY-MM-DD.myco`) or `"hourly"` (`vault-YYYY-MM-DD-HH.myco`). |
-| **`compression`** | `liveQuality` | `number` | `7` | Brotli compression quality (0–11) for streaming logs. Higher = more compression, more CPU. |
-| | `batchQuality` | `number` | `11` | Brotli quality used during offline/batch pack operations. |
-| **`flush`** | `maxRecords` | `number` | `500` | Flush chunk to disk once buffer reaches this record count. |
-| | `maxBytes` | `number` | `65536` | Flush chunk to disk once buffer exceeds this raw byte size (64 KB). |
-| | `intervalMs` | `number` | `5000` | Maximum time (ms) to hold records in RAM before writing to disk. |
+| | `rotation` | `string` | `"daily"` | `"daily"` (`vault-YYYY-MM-DD.myco`) or `"hourly"` (`vault-YYYY-MM-DD-HH.myco`). |
+| **`compression`** | `liveQuality` | `number` | `7` | Brotli quality (0–11) for streaming logs. |
+| | `batchQuality` | `number` | `11` | Brotli quality for batch pack operations. |
+| **`flush`** | `maxRecords` | `number` | `500` | Flush chunk once buffer reaches this record count. |
+| | `maxBytes` | `number` | `65536` | Flush chunk once buffer exceeds this raw byte size (64 KB). |
+| | `intervalMs` | `number` | `5000` | Maximum time (ms) to hold records in RAM before writing. |
 | **`sources[]`** | `name` / `id` | `string` | `"source"` | Identifier tagged to every log entry from this source. |
-| | `path` | `string` | — | Path to file, directory, or wildcard glob (e.g. `~/.pm2/logs/*.log`, `/var/log/*.log`). Supports `~` home expansion. |
-| | `type` | `string` | `"file"` | Source type: `"file"` or `"udp"` / `"syslog"`. |
+| | `path` | `string` | — | File, directory, or wildcard glob (supports `~` expansion). |
+| | `type` | `string` | `"file"` | `"file"` or `"udp"` / `"syslog"`. (File sources with `"preset": "syslog"` are correctly watched as files.) |
 | | `port` / `host` | `number`/`string` | `5140` / `"127.0.0.1"` | UDP port & host for Syslog listener. |
-| | `enabled` | `boolean` | `true` | Set to `false` to disable source without removing config. |
-| | `tail` | `boolean` | `true` | If `true`, only captures new lines added while running. If `false`, ingests existing lines from start of file. |
-| **`filters`** | `stripAnsi` | `boolean` | `true` | Automatically strips terminal ANSI color codes from incoming lines. |
-| | `collapseDuplicates` | `boolean` | `true` | Suppresses rapid duplicate lines and appends `[Repeated N times]`. |
-| | `ignoreRegex` | `string[]` | `[]` | Array of regex patterns. Any line matching will be dropped. |
-| **`ui`** | `enabled` | `boolean` | `true` | Whether to launch embedded Web Viewer alongside daemon. |
-| | `port` | `number` | `8080` | Web server listening port. |
+| | `enabled` | `boolean` | `true` | Disable source without deleting it. |
+| | `tail` | `boolean` | `true` | Capture only new lines while running (`false` reads from start). |
+| **`filters`** | `stripAnsi` | `boolean` | `true` | Strip terminal ANSI color codes. |
+| | `collapseDuplicates` | `boolean` | `true` | Collapse rapid duplicate lines with `[Repeated N times]`. |
+| | `ignoreRegex` | `string[]` | `[]` | Regex patterns dropped before storage. |
+| **`ui`** | `enabled` | `boolean` | `true` | Launch embedded Web Viewer alongside daemon. |
+| | `port` | `number` | `8080` | Web server port. |
 | | `host` | `string` | `"127.0.0.1"` | Web server bind address. |
+| | `corsOrigins` | `string[]` | `[]` | Optional extra allowed CORS origins (`localhost` / `127.0.0.1` are allowed by default). |
 
 ---
 
-## 🔒 Environment Variables
-
-You can configure MYCO Vault entirely via environment variables:
+## Environment Variables
 
 | Variable | Description | Example |
 | :--- | :--- | :--- |
-| `VAULT_SECRET` | Master encryption key (fallback: `MYCO_SECRET`) | `your-secret-key-or-hex` |
+| `VAULT_SECRET` | Master encryption key (fallback: `MYCO_SECRET`) | `your-64-char-hex-key` |
 | `VAULT_DIR` | Directory containing `.myco` containers | `/var/log/vault` |
-| `PORT` | Web UI HTTP port | `8080` |
+| `PORT` | Web UI HTTP port (default: `8080`) | `8080` |
 | `MYCO_CONFIG` | Path to custom configuration JSON file | `/etc/myco/config.json` |
+| `NO_COLOR` | Disable ANSI colors in terminal output | `1` |
 
 ---
 
-## 💻 CLI Commands
+## CLI Commands Reference
 
-### 1. `myco keygen`
-Generates a random 256-bit cryptographically secure key:
-```bash
-node bin/myco.js keygen
-```
+| Command | Usage & Key Flags | Purpose |
+| :--- | :--- | :--- |
+| `init` | `myco init [--out file] [--vault dir] [--source path]... [--force] [--show-secret] [--json]` | Non-interactive setup (writes config `0600`, generates key, creates vault dir) |
+| `doctor` | `myco doctor [--config file] [--vault dir] [--json]` | Checks Node.js, config, secret strength, vault writability & sources |
+| `status` | `myco status [vaultDir] [--json]` | Fast header-only inspection of containers & compression ratios (no secret needed) |
+| `keygen` | `myco keygen [--raw] [--json]` | Generate a random 256-bit encryption key |
+| `daemon` | `myco daemon [--config file] [--vault dir] [--port n] [--host addr]` | Run collector daemon + embedded Web Viewer |
+| `ui` | `myco ui [--port n] [--host addr] [--vault dir] [-s key]` | Run standalone Web Viewer |
+| `pack` | `myco pack <file\|dir\|-> [--out dest] [--source name] [--mode fast\|balanced\|max] [--json]` | Encrypt & compress logs or piped stdin into `.myco` |
+| `unpack` | `myco unpack <container.myco> [--out file\|dir] [-s key] [--json]` | Decrypt `.myco` to a file or clean stdout |
+| `query` | `myco query [vaultDir] [-s key] [-q text] [-l levels] [--source csv] [--since ts] [--until ts] [--limit n] [--json]` | Search decrypted records across containers |
+| `tail` | `myco tail [vaultDir] [-s key] [--limit n] [-l levels] [--source csv] [--json]` | Print latest decrypted records |
 
-### 2. `myco daemon`
-Starts log collection and the embedded Web Viewer:
-```bash
-node bin/myco.js daemon --config ./myco.config.json
-```
-
-### 3. `myco ui`
-Runs the standalone Web Viewer:
-```bash
-node bin/myco.js ui --port 8080 --vault ./vault --secret "your-secret"
-```
-
-### 4. `myco pack`
-Compresses and encrypts any raw `.log` file or directory into a `.myco` container:
-```bash
-# Encrypt a single log file
-node bin/myco.js pack ./server.log --out ./vault --secret "your-secret"
-
-# Encrypt all .log files in a directory
-node bin/myco.js pack ./logs --out ./vault --secret "your-secret"
-```
-
-### 5. `myco unpack`
-Decrypts and decompresses a `.myco` archive back into plain-text:
-```bash
-# Export container to a restored .log file
-node bin/myco.js unpack ./vault/vault-2026-09-22.myco --out ./restored.log --secret "your-secret"
-
-# Print decrypted records directly to stdout
-node bin/myco.js unpack ./vault/vault-2026-09-22.myco --secret "your-secret"
-```
-
-### 6. `myco query`
-Searches across encrypted containers with filters:
-```bash
-node bin/myco.js query ./vault --secret "your-secret" --level ERROR --query "connection timeout"
-```
-
-### 7. `myco tail`
-Displays the latest decrypted records in terminal with color-coded levels:
-```bash
-node bin/myco.js tail ./vault --secret "your-secret" --limit 50
-```
+> Note: `-s` is exclusively `--secret`. Always use `--source` to filter or label log sources.
 
 ---
 
-## 🌐 Embedded Web Viewer
+## Embedded Web Viewer
 
-The embedded web interface provides an intuitive console without external front-end dependencies:
-
-- **Log Explorer & Search**:
-  - Filter by log level (`ERROR`, `WARN`, `INFO`, `DEBUG`).
-  - Target specific `.myco` container archives or query across the entire vault.
-  - Live search debounced input for filtering messages, sources, player names, or exceptions.
-  - One-click **Export View to .txt**.
-- **⚡ Live Stream**:
-  - Real-time Server-Sent Events (SSE) feed direct from collector to your browser.
-- **Containers Archive**:
-  - Lists daily and hourly container archives with exact disk footprint and modified timestamps.
-  - Single-click container inspection or plain-text download.
-- **Packer & Standalone Decryptor**:
-  - Paste raw logs or drop text files to instantly encrypt into the vault.
-  - Decrypt any `.myco` container directly to `.log`.
+The zero-dependency embedded web interface (`http://127.0.0.1:8080`) provides:
+- **Log Explorer & Search**: Filter by level (`ERROR`, `WARN`, `INFO`, `DEBUG`), target container, live debounced search, and `.txt` export.
+- **Live Stream**: Real-time Server-Sent Events (SSE) feed from collector to browser.
+- **Containers Archive**: Daily/hourly archive list with exact disk footprint, compression ratio, inspection, and plain-text download.
+- **Packer & Standalone Decryptor**: Encrypt pasted/dropped logs or decrypt `.myco` archives in the browser.
 
 ---
 
-## 🔬 Binary Format (COL4)
+## Binary Format (COL4)
 
 Each `.myco` file contains a 37-byte container header followed by independent binary chunk blocks (`CBLK`):
 
-```
+```text
 Container File Layout:
 +-------------------------------------------------------------------------+
 | MAGIC (4B 'MYCO') | VER (1B) | SALT (16B) | CHECK_TAG (16B HMAC-SHA256) |
@@ -309,52 +273,34 @@ Container File Layout:
 +-------------------------------------------------------------------------+
 | CHUNK 2 [MAGIC (4B 'CBLK') | RAW_LEN (4B) | CMP_LEN (4B) | DUAL_AEAD]   |
 +-------------------------------------------------------------------------+
-| ...                                                                     |
-+-------------------------------------------------------------------------+
 ```
 
-### Dual-Layer AEAD Encryption:
 1. **Inner Layer**: `AES-256-GCM` with random 12-byte IV per chunk + 16-byte authentication tag.
 2. **Outer Layer**: `ChaCha20-Poly1305` with random 12-byte IV per chunk + 16-byte authentication tag.
-3. Decryption fails in constant-time if the file has been modified, corrupted, or if an incorrect passphrase is supplied.
+3. Decryption fails in constant-time if the file has been modified, corrupted, or if an incorrect secret is supplied.
 
 ---
 
-## 🧪 Testing
-
-MYCO Vault includes an automated test suite verifying cryptographic primitives, compression ratios, COL4 columnar encoding, and end-to-end container reading and writing:
+## Testing
 
 ```bash
 npm test
 ```
 
----
-
-## 🤝 Ecosystem, Extensions & Contributing
-
-The **COL4 binary specification** and **Dual-Layer AEAD container architecture** are completely open, unpatented, and designed for broad interoperability.
-
-We strongly encourage the developer community to build tools, wrappers, and extensions on top of MYCO Vault! Some exciting ideas to explore or contribute:
-
-- 🌐 **Web & Framework Middleware**: Express, Fastify, Next.js, or Koa stream sinks that automatically pipe HTTP access logs into encrypted `.myco` vaults.
-- 🔌 **Log Ingestion Adapters**: Docker container log sidecars, Kubernetes FluentBit/Vector plugins, or systemd journald forwarders.
-- 🗃️ **Multi-Language Implementations**: Ports of the COL4 reader/writer standard in Go, Rust, Python, or C#.
-- 🖥️ **Desktop & IDE Plugins**: VS Code extension to preview, search, and inspect `.myco` containers right inside your editor, or desktop GUI tools.
-- 📈 **Monitoring & Metrics Exporters**: Grafana, Prometheus, or Datadog exporters for container compression and log volume stats.
-
-### 💡 Author's Note & Motivation
-
-> I learned programming primarily in **Java** and **JavaScript**, which are essentially the main languages I know and feel comfortable with. That is why MYCO Vault is implemented natively in zero-dependency Node.js JavaScript.
-> 
-> Because my background is centered around JS and Java, I would love to see the community take this concept further and expand it into other languages and environments—whether that means writing native ports in **Rust, Go, Python**, building web framework integrations, or creating desktop utilities. Feel free to fork, expand, and build something awesome on top of it!
-
-### Built something cool with MYCO Vault?
-Feel free to open an Issue or submit a Pull Request to feature your integration in our official Community Showcase!
-
-Contributions, bug reports, performance ideas, and feature requests are warmly welcomed.
+Verifies Dual AEAD encryption/decryption, header tamper/wrong-key rejection, Brotli roundtrip, COL4 columnar encoding, `VaultWriter`/`VaultReader` queries, `packFiles`/`unpackVault`, end-to-end CLI automation (`init`, `doctor --json`, `keygen --raw`, `pack` file & stdin, `status --json`, `query --json`, `unpack --json`), and collector source classification.
 
 ---
 
-## 📜 License
+## Ecosystem, Extensions & Contributing
 
-[MIT](LICENSE) © [mychalVidea](https://mychalsmp.xyz)
+The **COL4 binary specification** and **Dual-Layer AEAD container architecture** are open, unpatented, and designed for interoperability (middleware sinks, Docker/Kubernetes sidecars, ports in Rust/Go/Python, IDE extensions, and metrics exporters).
+
+### Author's Note
+
+> I learned programming primarily in **Java** and **JavaScript**, which is why MYCO Vault is implemented natively in zero-dependency Node.js JavaScript. I would love to see the community expand this concept into other languages and environments — feel free to fork, expand, and build on top of it!
+
+---
+
+## License
+
+[MIT](LICENSE) © [mychalVidea](https://github.com/mychalVidea)

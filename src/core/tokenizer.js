@@ -92,7 +92,7 @@ function detectLogLevel(text) {
 }
 
 /**
- * Ochrana citlivých údajů: automatické zamaskování hesel v příkazech /login, /register, atd.
+ * Sensitive data protection: automatically masks passwords in /login, /register, etc.
  * @param {string} text
  * @returns {string}
  */

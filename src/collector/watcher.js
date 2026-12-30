@@ -67,8 +67,8 @@ class Collector {
             const name = src.name || src.id || 'source';
             let instance = null;
 
-            // Check if UDP / Syslog
-            const isUdp = src.type === 'udp' || src.type === 'syslog' || src.preset === 'syslog' || Boolean(src.port);
+            // Check if UDP / Syslog (do not misclassify file sources with preset: "syslog" as UDP)
+            const isUdp = src.type === 'udp' || src.type === 'syslog' || (!src.path && Boolean(src.port));
 
             if (isUdp) {
                 instance = new UdpSyslogSource({
